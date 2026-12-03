@@ -12,10 +12,15 @@
   const isSwitcherPage = window.location.host.includes('breadfast.com') &&
     window.location.pathname.includes('switcher');
 
-  if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage) {
+  // SMS dashboard (www.breadfast.com/dashboard/sms/create): destination of the
+  // RMS toolbar SMS button — auto-fills the customer search from ?bf_phone=.
+  const isSmsDashboard = window.location.host.includes('breadfast.com') &&
+    window.location.pathname.includes('/dashboard/sms');
+
+  if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.5] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.6] Script active on host:', window.location.host);
 
   // Switcher page: auto-open the Select2 dropdown and type the customer
   // phone passed as ?bf_phone= (set by the RMS toolbar Switcher button).
@@ -47,6 +52,92 @@
               console.log('[BF Kairos] Switcher search typed:', bfPhone);
             }
           }, 400);
+        }, 400);
+      }
+    } catch (e) {}
+  }
+
+  // SMS dashboard: when opened from the RMS toolbar with ?bf_phone=, type the
+  // customer number into the phone search field ("Enter phone number" /
+  // "Search customer by") so the search runs immediately. Results are NEVER
+  // auto-clicked — the agent picks.
+  if (isSmsDashboard) {
+    try {
+      const bfPhone = (new URLSearchParams(window.location.search).get('bf_phone') || '').trim();
+      if (bfPhone) {
+        // Resolve the PHONE field specifically — never the first ant-select
+        // on the page (that is the "Select Language" dropdown) and never the
+        // "Search customer by" select itself.
+        const findSmsPhoneInput = () => {
+          const isOurs = (el) => !!el && !el.closest('#bf-custom-ticket-buttons, #bf-settings-panel');
+          const labelOf = (el) => {
+            const item = el.closest && el.closest('.ant-form-item');
+            const lbl = item && item.querySelector('.ant-form-item-label label, label');
+            return ((lbl && lbl.textContent) || '').trim();
+          };
+          const isLanguage = (el) => /select language/i.test(labelOf(el));
+          const allInputs = Array.from(document.querySelectorAll('input'));
+
+          // a) The phone field's placeholder text ("Type at least 3 digits,
+          //    e.g. 01012345678"). antd renders it as a span INSIDE the
+          //    select, not as input.placeholder — match both, then take the
+          //    input of the same form item.
+          const items = Array.from(document.querySelectorAll('.ant-form-item'));
+          for (const item of items) {
+            if (!isOurs(item)) continue;
+            const ph = item.querySelector('.ant-select-selection-placeholder, [placeholder*="Type at least 3 digits" i]');
+            const phText = (ph && (ph.textContent || ph.getAttribute('placeholder'))) || '';
+            if (!/type at least 3 digits/i.test(phText)) continue;
+            const input = item.querySelector('input');
+            if (input && !isLanguage(input)) return input;
+          }
+          // b) Plain input carrying that placeholder directly.
+          let el = allInputs.find(i => isOurs(i) && /type at least 3 digits/i.test(i.placeholder || ''));
+          if (el) return el;
+          // c) Input inside a form item labeled "Enter phone number".
+          el = allInputs.find(i => {
+            if (!isOurs(i) || isLanguage(i)) return false;
+            return /enter phone number|phone number/i.test(labelOf(i));
+          });
+          if (el) return el;
+          // d) Known id from the form — only when it is NOT the language select
+          //    and NOT the "Search customer by" criteria select.
+          const byId = document.querySelector('input#customer.ant-select-selection-search-input');
+          if (isOurs(byId) && !isLanguage(byId) && !/search customer by/i.test(labelOf(byId))) return byId;
+          return null;
+        };
+        const t0 = Date.now();
+        const smsTimer = setInterval(() => {
+          const input = findSmsPhoneInput();
+          if (!input) {
+            if (Date.now() - t0 > 20000) {
+              clearInterval(smsTimer);
+              console.warn('[BF Kairos] SMS phone field not found on the page.');
+            }
+            return;
+          }
+          clearInterval(smsTimer);
+          // Open the dropdown only when the field itself is an ant-select.
+          try {
+            const selRoot = input.closest('.ant-select');
+            const selector = selRoot && selRoot.querySelector('.ant-select-selector');
+            if (selector) selector.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+          } catch (e) {}
+          setTimeout(() => {
+            try {
+              input.focus();
+              // React-controlled input: use the native setter so onChange fires.
+              const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+              if (nativeSetter) nativeSetter.call(input, bfPhone);
+              else input.value = bfPhone;
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              input.dispatchEvent(new Event('change', { bubbles: true }));
+              const lblEl = input.closest('.ant-form-item');
+              const lblTxt = lblEl && lblEl.querySelector('.ant-form-item-label label, label');
+              console.log('[BF Kairos] SMS customer search typed:', bfPhone,
+                '-> field:', ((lblTxt && lblTxt.textContent) || input.placeholder || input.id || input.name || 'input').trim());
+            } catch (e) {}
+          }, 350);
         }, 400);
       }
     } catch (e) {}
@@ -2912,7 +3003,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.5';
+    const TOOL_VERSION = '5.3.6';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -9537,6 +9628,23 @@ Have a good day.`
     // SMS Dashboard Button
     // =========================================================================
     smsBtn.addEventListener('click', async () => {
+      // RMS: hand the phone shown on this order page to the SMS dashboard,
+      // which searches by it in the "Search customer by" field.
+      if (isFoodRms) {
+        const d = extractRmsOrderDetails();
+        if (!d.phone || d.phone.length < 11) {
+          showToast('Could not find the customer phone on this RMS page yet — wait for it to load and retry.', 'error');
+          return;
+        }
+        // RMS shows the phone internationally (201x...) but the SMS search
+        // field expects the local format (01x...) — convert before passing.
+        let smsPhone = d.phone;
+        if (/^201[0125]\d{8}$/.test(smsPhone)) smsPhone = '0' + smsPhone.substring(2);
+        const smsSearchUrl = 'https://www.breadfast.com/dashboard/sms/create?bf_phone=' + encodeURIComponent(smsPhone);
+        try { window.open(smsSearchUrl, '_blank', 'noopener,noreferrer'); } catch (e) {}
+        return;
+      }
+
       // Scroll to top so customer ID / order ID are visible before extraction
       await scrollToTicketTop();
 
@@ -12257,7 +12365,7 @@ Have a good day.`
 
     // Section 2: Customer & Operations (Calm Teal: RMS -> SMS -> Chat -> System)
     if (!isFoodRms) container.appendChild(rmsBtn);
-    if (!isFoodRms) container.appendChild(smsBtn);
+    container.appendChild(smsBtn);
     container.appendChild(chatBtn);
     container.appendChild(systemWrapper);
 

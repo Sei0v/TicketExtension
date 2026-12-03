@@ -1,1 +1,1 @@
-{"notes": "v5.3.5: fix toolbar disappearing on long pages (RMS) — floating toolbar now anchored to viewport bottom instead of its static position off-screen.", "updated": "2026-11-09", "version": "5.3.5"}
+{"notes": "v5.3.6: SMS button on RMS — opens the SMS dashboard and auto-fills the phone search field (never the Language select).", "updated": "2026-12-03", "version": "5.3.6"}
