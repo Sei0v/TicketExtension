@@ -20,7 +20,17 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.6] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.7] Script active on host:', window.location.host);
+
+  // The agent's exact name (Settings → General toggle + field, or the Email
+  // modal). When the Settings toggle is off the tool never uses it — the
+  // customer-vs-agent checks and email sign-offs fall back to their defaults.
+  const getAgentName = () => {
+    try {
+      if (localStorage.getItem('bf_agent_name_enabled') === '0') return '';
+      return (localStorage.getItem('bf_agent_name') || '').trim();
+    } catch (e) { return ''; }
+  };
 
   // Switcher page: auto-open the Select2 dropdown and type the customer
   // phone passed as ?bf_phone= (set by the RMS toolbar Switcher button).
@@ -1816,6 +1826,14 @@
       subjectVal = `XX - ${orderNum}`;
     }
 
+    // Restaurant Support (RMS handoff): append the restaurant name.
+    if (subjectVal && typeFirst === 'Restaurant Support') {
+      try {
+        const restNm = (new URLSearchParams(window.location.search).get('bf_restaurant') || '').trim();
+        if (restNm) subjectVal += ` - (${restNm})`;
+      } catch (e) {}
+    }
+
     if (!subjectVal) return false;
     if (s.value === subjectVal) return true;
 
@@ -2911,6 +2929,28 @@
       lockLbl.appendChild(lockCheck);
       lockLbl.appendChild(document.createTextNode('Lock toolbar position 🔒'));
       genPane.appendChild(lockLbl);
+      // Agent name: the exact name the agent types; the tool uses it to tell
+      // the agent apart from the customer (and signs emails with it).
+      const agentNameLbl = document.createElement('div');
+      agentNameLbl.textContent = 'Agent name (your exact name)';
+      agentNameLbl.style.cssText = 'font-size:11px!important;opacity:.8!important;margin-top:6px!important;margin-bottom:4px!important;';
+      const agentNameRow = document.createElement('label');
+      agentNameRow.style.cssText = 'display:flex!important;align-items:center!important;gap:6px!important;font-size:12px!important;margin-bottom:6px!important;cursor:pointer!important;';
+      const agentNameOn = document.createElement('input');
+      agentNameOn.type = 'checkbox';
+      agentNameOn.id = 'bf-settings-agent-name-on';
+      try { agentNameOn.checked = localStorage.getItem('bf_agent_name_enabled') !== '0'; } catch (e) { agentNameOn.checked = true; }
+      agentNameRow.appendChild(agentNameOn);
+      agentNameRow.appendChild(document.createTextNode('Use my name in the tool'));
+      const agentNameInput = document.createElement('input');
+      agentNameInput.type = 'text';
+      agentNameInput.id = 'bf-settings-agent-name';
+      agentNameInput.placeholder = 'e.g. Seif Khaled';
+      try { agentNameInput.value = localStorage.getItem('bf_agent_name') || ''; } catch (e) {}
+      agentNameInput.style.cssText = 'width:100%!important;box-sizing:border-box!important;background:#1f2937!important;color:#fff!important;border:1px solid #4b5563!important;border-radius:6px!important;padding:7px 9px!important;font-size:12px!important;margin-bottom:10px!important;';
+      genPane.appendChild(agentNameLbl);
+      genPane.appendChild(agentNameRow);
+      genPane.appendChild(agentNameInput);
       const resetPosBtn = document.createElement('button');
       resetPosBtn.type = 'button';
       resetPosBtn.textContent = 'Reset toolbar position ↩';
@@ -2969,6 +3009,10 @@
         scaleVal = Math.max(50, Math.min(150, scaleVal));
         try { localStorage.setItem('bf_toolbar_scale', String(scaleVal)); } catch (e) {}
         try { localStorage.setItem('bf_toolbar_locked', lockCheck.checked ? '1' : '0'); } catch (e) {}
+        // Agent name: exact name typed by the agent + on/off (used by the
+        // customer-vs-agent checks and the email sign-off).
+        try { localStorage.setItem('bf_agent_name_enabled', agentNameOn.checked ? '1' : '0'); } catch (e) {}
+        try { localStorage.setItem('bf_agent_name', (agentNameInput.value || '').trim()); } catch (e) {}
         try { applyToolbarLayout(layoutVal); } catch (e) {}
         try { applyDockMode(secVal); } catch (e) {}
         try { applyColorTheme(colorVal); } catch (e) {}
@@ -3003,7 +3047,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.6';
+    const TOOL_VERSION = '5.3.7';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -3858,7 +3902,7 @@
       if (isKairos) {
         // The agent's own name (saved from the Email modal) must never be mistaken for the customer.
         let agentNameNorm = '';
-        try { agentNameNorm = (localStorage.getItem('bf_agent_name') || '').trim().toLowerCase(); } catch (e) {}
+        try { agentNameNorm = getAgentName().toLowerCase(); } catch (e) {}
         const isAgentName = (t) => {
           const n = (t || '').trim().toLowerCase();
           if (!n || !agentNameNorm) return false;
@@ -4926,7 +4970,7 @@
           const findCustNameNearPhone = () => {
             try {
               let agentSelf = '';
-              try { agentSelf = (localStorage.getItem('bf_agent_name') || '').trim().toLowerCase(); } catch (e) {}
+              try { agentSelf = getAgentName().toLowerCase(); } catch (e) {}
               const tels = Array.from(document.querySelectorAll('a[href^="tel:"]'))
                 .filter(a => !a.closest('#bf-custom-ticket-buttons, #bf-email-modal, [data-testid="compose-form"]'));
               for (const tl of tels.slice(0, 3)) {
@@ -5143,7 +5187,10 @@
 
           // Step 6: Search by CST phone, or by the customer email when no
           // phone is available. Enter the tree flow in either case.
-          const searchTerm = phone || custEmail;
+          // RMS handoff phone: passed exactly as RMS shows it, with a leading
+          // "+" when missing. Phones scraped from the DOM keep their own format.
+          const phoneTerm = (autoPreset && phone && !String(phone).startsWith('+')) ? '+' + phone : phone;
+          const searchTerm = phoneTerm || custEmail;
           if (searchTerm && toInput) {
             console.log('[BF Kairos] Typing customer search term into To input:', searchTerm);
             toInput.focus();
@@ -5280,7 +5327,7 @@
                 // customer phone in it. Requires the saved agent name to be set
                 // (Email modal saves it).
                 try {
-                  const agNm = (localStorage.getItem('bf_agent_name') || '').trim().toLowerCase();
+                  const agNm = getAgentName().toLowerCase();
                   if (agNm && agNm.length > 3 && !hasPhone) {
                     const tl = t.toLowerCase();
                     if (tl === agNm || tl.startsWith(agNm + ' ') || tl.includes(' ' + agNm) || tl.includes(agNm + ' ')) return false;
@@ -6136,10 +6183,13 @@
               }
               return ok;
             }
-            // Senior description template (only fills an empty message editor).
-            // Senior description template (only fills an empty message editor).
-            async function fillSeniorDescription() {
-              const tpl = 'Amount: \nReason: \nSwitcher: \nOrder Link: \nItem Name: \nAccountability: Breadfast Restaurant';
+            // Compose description template (only fills an empty message editor).
+            // tplOverride lets other flows (e.g. Restaurant Support stock issue)
+            // reuse the same insertion logic with their own template.
+            async function fillSeniorDescription(tplOverride) {
+              const tpl = (typeof tplOverride === 'string' && tplOverride)
+                ? tplOverride
+                : 'Amount: \nReason: \nSwitcher: \nOrder Link: \nItem Name: \nAccountability: Breadfast Restaurant';
               try {
                 // composeForm() is a single cheap query; the phone-chip DOM walk
                 // (findComposeRoot) scans the whole page — use it only as fallback.
@@ -6149,7 +6199,7 @@
                   scope.querySelector('[contenteditable="true"]');
                 if (editable) {
                   if ((editable.textContent || '').trim()) {
-                    console.log('[BF Kairos] Description not empty — senior template skipped.');
+                    console.log('[BF Kairos] Description not empty — template skipped.');
                     return true;
                   }
                   try { editable.focus(); } catch (e) {}
@@ -6160,7 +6210,7 @@
                     try { editable.dispatchEvent(new InputEvent('input', { bubbles: true, data: tpl })); }
                     catch (e) { editable.dispatchEvent(new Event('input', { bubbles: true })); }
                   }
-                  console.log('[BF Kairos] Senior description template set.');
+                  console.log('[BF Kairos] Description template set.');
                   return true;
                 }
                 const ta = scope.querySelector('textarea');
@@ -6168,7 +6218,7 @@
                   ta.value = tpl;
                   ta.dispatchEvent(new Event('input', { bubbles: true }));
                   ta.dispatchEvent(new Event('change', { bubbles: true }));
-                  console.log('[BF Kairos] Senior description template set (textarea).');
+                  console.log('[BF Kairos] Description template set (textarea).');
                   return true;
                 }
                 console.log('[BF Kairos] No description editor found.');
@@ -6376,7 +6426,21 @@
               if (subjLast) subjParts.push(subjLast);
               let subjVal = subjParts.join(' - ');
               if (orderNo) subjVal = subjVal ? `${subjVal} - ${orderNo}` : orderNo;
+              // Restaurant Support (RMS handoff): append the restaurant name.
+              if (subjType === 'Restaurant Support') {
+                const restNm = ((extraParams.bf_restaurant || '') + '').trim();
+                if (restNm) subjVal = subjVal ? `${subjVal} - (${restNm})` : `(${restNm})`;
+              }
               setModalSubject(subjVal);
+              // Restaurant Support → "Unavailable Menu Item" (RMS handoff):
+              // fill the stock-issue description template (empty editor only).
+              if (subjType === 'Restaurant Support' && /^Unavailable Menu Item/i.test(subjLast || '') && extraParams.bf_autostart === '1') {
+                const rstDescTpl = 'RST called us, informed the XX is OOS, confirmed with CST will receive';
+                for (let dTry = 0; dTry < 10; dTry++) {
+                  try { if (await fillSeniorDescription(rstDescTpl)) break; } catch (e) { break; }
+                  await new Promise(r => setTimeout(r, 250));
+                }
+              }
               const treeOk = (!tCat || l1Ok) && (!tDet || l2Ok) && (!tSub || l3Ok);
               if (!treeOk) showToast('Tree incomplete — complete highlighted level manually.', 'error');
               return treeOk;
@@ -6418,11 +6482,16 @@
         const ord = extraParams.bf_order_number || rd.orderNumber || liveOrder || '';
         if (ord) kairosParams.push('bf_order_number=' + encodeURIComponent(ord));
         const ph = ((rd.phone || '') + '').replace(/\D/g, '');
-        if (ph) kairosParams.push('bf_phone=' + encodeURIComponent(ph));
+        // Phone travels with a "+" prefix (as shown in RMS) for the To search.
+        if (ph) kairosParams.push('bf_phone=' + encodeURIComponent(ph.startsWith('+') ? ph : '+' + ph));
+        // Restaurant name (RMS Restaurant Info card) — used for the
+        // Restaurant Support subject suffix on the Kairos side.
+        const restNm = (((rd.restaurant || '') + '') || ((extraParams.bf_restaurant || '') + '')).trim();
+        if (restNm) kairosParams.push('bf_restaurant=' + encodeURIComponent(restNm));
       } catch (e) {}
       kairosParams.push('bf_autostart=1');
       for (const [k, v] of Object.entries(extraParams)) {
-        if (v !== undefined && v !== null && k !== 'bf_order_number') {
+        if (v !== undefined && v !== null && k !== 'bf_order_number' && k !== 'bf_restaurant') {
           kairosParams.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
         }
       }
@@ -8537,7 +8606,7 @@ Have a good day.`
       if (!isValidOrderNumber(orderNo)) orderNo = '';
       let agentName = '';
       try {
-        agentName = localStorage.getItem('bf_agent_name') || '';
+        agentName = getAgentName();
       } catch (e) {}
 
       // Custom Email Templates storage & defaults
@@ -12421,7 +12490,7 @@ Have a good day.`
           window.__bfAutoTicketDone = true;
           const autoBtn = document.createElement('div');
           const autoParams = { bf_order_number: autoUsp.get('bf_order_number') || '', bf_phone: autoUsp.get('bf_phone') || '', bf_autostart: '1' };
-          for (const k of ['bf_tree_type', 'bf_category', 'bf_detail', 'bf_sub_detail', 'bf_tree_choice', 'bf_is_senior', 'bf_auto_via', 'bf_preset']) {
+          for (const k of ['bf_tree_type', 'bf_category', 'bf_detail', 'bf_sub_detail', 'bf_tree_choice', 'bf_is_senior', 'bf_auto_via', 'bf_preset', 'bf_restaurant']) {
             const v = autoUsp.get(k);
             if (v) autoParams[k] = v;
           }
@@ -12987,6 +13056,7 @@ Have a good day.`
   function extractRmsOrderDetails() {
     let orderNumber = '';
     let phone = '';
+    let restaurant = '';
     try {
       // Order: header span first (cheap textContent — no layout pass),
       // full-page scan only as last resort (innerText forces layout = slow).
@@ -13010,8 +13080,39 @@ Have a good day.`
         const pm2 = bt2.match(/(\+?201[0125]\d{8})/);
         if (pm2) phone = pm2[1];
       }
+      // Restaurant name (Restaurant Info card: label "Restaurant Name" → the
+      // value span next to it, e.g. "Prego"). Used for the Restaurant Support
+      // subject suffix on the Kairos side.
+      const spans2 = document.querySelectorAll('span');
+      for (const s of spans2) {
+        const lbl = (s.textContent || '').trim();
+        if (!/^Restaurant\s*Name\s*:?\s*$/i.test(lbl)) continue;
+        let anc = s.parentElement;
+        for (let d = 0; d < 4 && anc && !restaurant; d++, anc = anc.parentElement) {
+          for (const c of anc.querySelectorAll('span')) {
+            if (c === s) continue;
+            // The value sits AFTER the label in document order.
+            try {
+              if (!(s.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+            } catch (e) {}
+            const v = (c.textContent || '').trim();
+            if (!v || v.length > 60) continue;
+            if (/^Restaurant\s*Name/i.test(v)) continue;
+            restaurant = v;
+            break;
+          }
+        }
+        if (restaurant) break;
+      }
+      if (!restaurant) {
+        try {
+          const bt3 = (document.body && document.body.innerText) || '';
+          const rm = bt3.match(/Restaurant\s*Name\s*[:\-]?\s*([^\n\r]{1,40})/);
+          if (rm && !/^(branch|contact|order|restaurant\s*name)/i.test(rm[1].trim())) restaurant = rm[1].trim();
+        } catch (e) {}
+      }
     } catch (e) {}
-    return { orderNumber, phone: (phone || '').replace(/\D/g, '') };
+    return { orderNumber, phone: (phone || '').replace(/\D/g, ''), restaurant: (restaurant || '').trim() };
   }
 
   // Shared RMS → Kairos handoff: validate RMS data, open Kairos in a new tab.
@@ -13027,8 +13128,11 @@ Have a good day.`
       showToast('Could not find the customer phone on this RMS page yet — wait for it to load and retry.', 'error');
       return false;
     }
-    let url = KAIROS_TICKETS_URL + '?bf_order_number=' + encodeURIComponent(d.orderNumber) + '&bf_phone=' + encodeURIComponent(d.phone) + '&bf_autostart=1';
+    // Phone travels with a "+" prefix (as shown in RMS) for the To search.
+    const phoneParam = (d.phone || '').startsWith('+') ? d.phone : '+' + d.phone;
+    let url = KAIROS_TICKETS_URL + '?bf_order_number=' + encodeURIComponent(d.orderNumber) + '&bf_phone=' + encodeURIComponent(phoneParam) + '&bf_autostart=1';
     if (preset) url += '&bf_preset=' + encodeURIComponent(preset);
+    if (d.restaurant) url += '&bf_restaurant=' + encodeURIComponent(d.restaurant);
     try { window.open(url, '_blank', 'noopener,noreferrer'); } catch (e) {}
     if (btnEl) {
       btnEl.textContent = '✓ Opened';

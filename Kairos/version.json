@@ -1,1 +1,1 @@
-{"notes": "v5.3.6: SMS button on RMS — opens the SMS dashboard and auto-fills the phone search field (never the Language select).", "updated": "2026-12-03", "version": "5.3.6"}
+{"notes": "v5.3.7: RMS phone passed with + prefix, Restaurant Support subject shows the restaurant name, stock-issue description template, and a Settings toggle + field for the agent's exact name.", "updated": "2026-12-07", "version": "5.3.7"}
