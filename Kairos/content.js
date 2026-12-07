@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.9] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.10] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -242,16 +242,24 @@
     }
   };
   try {
-    sharedStore.get(['bf_default_team'], (res) => {
+    sharedStore.get(['bf_default_team', 'bf_agent_name', 'bf_agent_name_enabled'], (res) => {
       try {
-        const shared = res && res.bf_default_team;
-        let local = null;
-        try { local = localStorage.getItem('bf_default_team'); } catch (e) {}
-        if (shared) {
-          try { localStorage.setItem('bf_default_team', shared); } catch (e) {}
-        } else if (local) {
-          sharedStore.set({ bf_default_team: local });
-        }
+        // Shared value wins (even when empty — a cleared name stays cleared);
+        // otherwise promote the local value so the other origin can pick it up.
+        const mirror = (key) => {
+          let hasShared = false;
+          try { hasShared = !!res && Object.prototype.hasOwnProperty.call(res, key) && res[key] != null; } catch (e) {}
+          if (hasShared) {
+            try { localStorage.setItem(key, String(res[key])); } catch (e) {}
+            return;
+          }
+          let local = null;
+          try { local = localStorage.getItem(key); } catch (e) {}
+          if (local) { const o = {}; o[key] = local; sharedStore.set(o); }
+        };
+        mirror('bf_default_team');
+        mirror('bf_agent_name');
+        mirror('bf_agent_name_enabled');
       } catch (e) {}
     });
   } catch (e) {}
@@ -3030,9 +3038,14 @@
         try { localStorage.setItem('bf_toolbar_scale', String(scaleVal)); } catch (e) {}
         try { localStorage.setItem('bf_toolbar_locked', lockCheck.checked ? '1' : '0'); } catch (e) {}
         // Agent name: exact name typed by the agent + on/off (used by the
-        // customer-vs-agent checks and the email sign-off).
-        try { localStorage.setItem('bf_agent_name_enabled', agentNameOn.checked ? '1' : '0'); } catch (e) {}
-        try { localStorage.setItem('bf_agent_name', (agentNameInput.value || '').trim()); } catch (e) {}
+        // customer-vs-agent checks, the email sign-off, and the Agent field).
+        // Mirrored extension-wide: localStorage is per-origin (Kairos ≠ RMS),
+        // so a name saved on one side must reach the other side too.
+        const agentNmVal = (agentNameInput.value || '').trim();
+        const agentOnVal = agentNameOn.checked ? '1' : '0';
+        try { localStorage.setItem('bf_agent_name_enabled', agentOnVal); } catch (e) {}
+        try { localStorage.setItem('bf_agent_name', agentNmVal); } catch (e) {}
+        try { sharedStore.set({ bf_agent_name: agentNmVal, bf_agent_name_enabled: agentOnVal }); } catch (e) {}
         try { applyToolbarLayout(layoutVal); } catch (e) {}
         try { applyDockMode(secVal); } catch (e) {}
         try { applyColorTheme(colorVal); } catch (e) {}
@@ -3067,7 +3080,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.9';
+    const TOOL_VERSION = '5.3.10';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -6303,7 +6316,10 @@
             async function fillModalAgent() {
               try {
                 const agentNm = getAgentName();
-                if (!agentNm) return false;
+                if (!agentNm) {
+                  console.log('[BF Kairos] Agent name not set in Settings (or toggle off) — Agent left as "Unassigned".');
+                  return false;
+                }
                 // The field may render with the other properties — short wait.
                 let agTr = null;
                 const t0 = Date.now();
