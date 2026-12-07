@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.8] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.9] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -3067,7 +3067,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.8';
+    const TOOL_VERSION = '5.3.9';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -6121,6 +6121,7 @@
                 await assertDropdown('Team', confTeam, 3000);
                 await new Promise(r => setTimeout(r, 150));
               }
+              await fillModalAgent();
               const orderNo = await resolveModalOrderNo();
               if (orderNo) {
                 await typeModalOrderNo(orderNo);
@@ -6180,6 +6181,7 @@
                 if (!teamOk) ok = false;
                 await new Promise(r => setTimeout(r, 150));
               }
+              await fillModalAgent();
               // Order number + subject "Request to call by CX - {order}".
               const orderNo = await resolveModalOrderNo();
               if (orderNo) {
@@ -6241,6 +6243,7 @@
                 if (!teamOk) ok = false;
                 await new Promise(r => setTimeout(r, 150));
               }
+              await fillModalAgent();
               // Order number + subject "Wallet Refund - {order}".
               const orderNo = await resolveModalOrderNo();
               if (orderNo) {
@@ -6293,6 +6296,32 @@
                 console.log('[BF Kairos] No description editor found.');
               } catch (e) { console.warn('[BF Kairos] Senior description failed:', e); }
               return false;
+            }
+
+            // Agent (assignee): pick the exact name typed in Settings → General.
+            // No name saved (or the Settings toggle is off) → field untouched.
+            async function fillModalAgent() {
+              try {
+                const agentNm = getAgentName();
+                if (!agentNm) return false;
+                // The field may render with the other properties — short wait.
+                let agTr = null;
+                const t0 = Date.now();
+                while (Date.now() - t0 < 1500) {
+                  agTr = findDropdownTrigger('Agent');
+                  if (agTr) break;
+                  await new Promise(r => setTimeout(r, 60));
+                }
+                if (!agTr) {
+                  console.log('[BF Kairos] Agent trigger not found in modal.');
+                  return false;
+                }
+                if (isDropdownSelected(agTr, agentNm)) return true;
+                console.log('[BF Kairos] Setting modal Agent:', agentNm);
+                const ok = await assertDropdown('Agent', agentNm, 3000);
+                if (ok) await new Promise(r => setTimeout(r, 150));
+                return ok;
+              } catch (e) { return false; }
             }
 
             // Fill Subject / Team / Type / cascade inside the open compose modal from Tree-menu params.
@@ -6440,6 +6469,8 @@
                   await new Promise(r => setTimeout(r, 150));
                 }
               }
+              // Agent (assignee) = the exact name typed in Settings → General.
+              await fillModalAgent();
               // Tree = Food Aggregation complaint (L1) → Sub-category (L2) → Detail (L3, if any).
               // "Complaint type" is NOT part of the tree — never touch it.
               // Levels resolve by label directly (no index/growth waits — the

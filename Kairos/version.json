@@ -1,1 +1,1 @@
-{"notes": "v5.3.8: To-search dropdown safety (retries without + if results never open) + per-item Restaurant Support description templates.", "updated": "2026-12-07", "version": "5.3.8"}
+{"notes": "v5.3.9: the Agent (assignee) dropdown is now filled with the exact name typed in Settings on every ticket flow.", "updated": "2026-12-07", "version": "5.3.9"}
