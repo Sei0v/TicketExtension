@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.7] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.8] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -31,6 +31,26 @@
       return (localStorage.getItem('bf_agent_name') || '').trim();
     } catch (e) { return ''; }
   };
+
+  // Per-item description templates for the Restaurant Support tree (RMS handoff).
+  // Keys are normalized tree-item labels (lowercase, dashes unified).
+  const normalizeTreeKey = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[–—]/g, '-');
+  const REST_TEMPLATES = (() => {
+    const first = 'the rest contacted us through XXXX and I followed up again on the same num';
+    const mk = (line) => first + '\n' + line;
+    return {
+      'da is late for pick-up': mk('the rest Called and informed me that The order has been ready for a while, but no one has come to pick it up yet'),
+      'electricity issue': mk('The rest called and informed me that there is a power outage at the branch, and need to cancel the order'),
+      'duplicate order': mk('The Rest called and informed me that this order is duplicated with another order ( Order Num ) and want to check with the cst'),
+      'system crash': mk('The Rest called and informed me that the branch has a system issue and is unable to prepare any orders. and need to cancel the order'),
+      'internet issue': mk('The Rest called and informed me that the branch has a Internet issue and is unable to prepare any orders. and need to cancel the order'),
+      'rider picked up wrong order': mk('The Rest called and informed me that the DA picked up the wrong order, and need him to return to the branch to pick up the correct order'),
+      'da rude behavior': mk("The rest called to complain about the DA's inappropriate behavior toward the branch staff"),
+      'da misuse of food': mk('The Rest called and informed me that the DA mishandled the order after picking it up, and the branch is not responsible for any damage to the order'),
+      'da refused to receive order': mk('The Rest called and informed me that the DA refused to receive the order. They also stated that they are not responsible for any delay in delivering the order or any loss of quality and want me to check the DA'),
+      'unavailable menu item - stock issue': 'RST called us, informed the XX is OOS, confirmed with CST will receive'
+    };
+  })();
 
   // Switcher page: auto-open the Select2 dropdown and type the customer
   // phone passed as ?bf_phone= (set by the RMS toolbar Switcher button).
@@ -3047,7 +3067,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.7';
+    const TOOL_VERSION = '5.3.8';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -5569,6 +5589,55 @@
               console.log('[BF Kairos] TEST auto-customer result:', isCustomerSelected());
             }
 
+            // The handoff phone carries a "+", but the results dropdown MUST
+            // open for the manual pick. If nothing appears shortly after typing
+            // the "+..." form, retype the same search without the "+". The
+            // extension still never clicks any result — the agent picks.
+            if (String(searchTerm).startsWith('+')) {
+              const altTerm = String(searchTerm).slice(1);
+              const resultsOpened = () => {
+                try {
+                  if (isCustomerSelected()) return true;
+                  let hit = null;
+                  try { hit = findRecipientCard(); } catch (e) {}
+                  if (hit && document.body.contains(hit)) return true;
+                  const ir = toInput.getBoundingClientRect();
+                  const fresh = Array.from(document.querySelectorAll('div, ul, [role="listbox"]')).filter(el => {
+                    if (boxesBefore.has(el)) return false;
+                    if (el.closest('#bf-custom-ticket-buttons')) return false;
+                    if (el.contains(toInput) || el === toInput) return false;
+                    const r = el.getBoundingClientRect();
+                    if (r.top < ir.bottom - 10 || r.top > ir.bottom + 300) return false;
+                    if (Math.abs(r.left - ir.left) > 250) return false;
+                    if (r.height < 24 || r.width < 80) return false;
+                    return !!el.querySelector('[role="option"], li');
+                  });
+                  return fresh.length > 0;
+                } catch (e) { return false; }
+              };
+              const altT0 = Date.now();
+              let opened = false;
+              while (Date.now() - altT0 < 2500) {
+                if (resultsOpened()) { opened = true; break; }
+                await new Promise(r => setTimeout(r, 250));
+              }
+              if (!opened) {
+                console.log('[BF Kairos] Results dropdown did not open for "' + searchTerm + '" — retyping without "+":', altTerm);
+                try { toInput.focus(); } catch (e) {}
+                const set2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+                if (set2) set2.call(toInput, altTerm);
+                else toInput.value = altTerm;
+                toInput.dispatchEvent(new Event('input', { bubbles: true }));
+                toInput.dispatchEvent(new Event('change', { bubbles: true }));
+                for (let i = 0; i < altTerm.length; i++) {
+                  const ch = altTerm[i];
+                  toInput.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+                  toInput.dispatchEvent(new KeyboardEvent('keypress', { key: ch, bubbles: true }));
+                  toInput.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+                }
+              }
+            }
+
             // FOOLPROOF selection: the extension NEVER clicks search results (synthetic clicks
             // kept hitting sidebar/background). It types the phone, then YOU click the customer name
             // with your own mouse — 100% reliable — and the extension auto-resumes with Via.
@@ -6432,13 +6501,15 @@
                 if (restNm) subjVal = subjVal ? `${subjVal} - (${restNm})` : `(${restNm})`;
               }
               setModalSubject(subjVal);
-              // Restaurant Support → "Unavailable Menu Item" (RMS handoff):
-              // fill the stock-issue description template (empty editor only).
-              if (subjType === 'Restaurant Support' && /^Unavailable Menu Item/i.test(subjLast || '') && extraParams.bf_autostart === '1') {
-                const rstDescTpl = 'RST called us, informed the XX is OOS, confirmed with CST will receive';
-                for (let dTry = 0; dTry < 10; dTry++) {
-                  try { if (await fillSeniorDescription(rstDescTpl)) break; } catch (e) { break; }
-                  await new Promise(r => setTimeout(r, 250));
+              // Restaurant Support → per-item description template (RMS handoff):
+              // filled only while the message editor is still empty.
+              if (subjType === 'Restaurant Support' && extraParams.bf_autostart === '1') {
+                const rstDescTpl = REST_TEMPLATES[normalizeTreeKey(subjLast)];
+                if (rstDescTpl) {
+                  for (let dTry = 0; dTry < 10; dTry++) {
+                    try { if (await fillSeniorDescription(rstDescTpl)) break; } catch (e) { break; }
+                    await new Promise(r => setTimeout(r, 250));
+                  }
                 }
               }
               const treeOk = (!tCat || l1Ok) && (!tDet || l2Ok) && (!tSub || l3Ok);

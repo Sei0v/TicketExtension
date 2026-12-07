@@ -1,1 +1,1 @@
-{"notes": "v5.3.7: RMS phone passed with + prefix, Restaurant Support subject shows the restaurant name, stock-issue description template, and a Settings toggle + field for the agent's exact name.", "updated": "2026-12-07", "version": "5.3.7"}
+{"notes": "v5.3.8: To-search dropdown safety (retries without + if results never open) + per-item Restaurant Support description templates.", "updated": "2026-12-07", "version": "5.3.8"}
