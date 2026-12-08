@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.10] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.11] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -3080,7 +3080,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.10';
+    const TOOL_VERSION = '5.3.11';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -6313,6 +6313,9 @@
 
             // Agent (assignee): pick the exact name typed in Settings → General.
             // No name saved (or the Settings toggle is off) → field untouched.
+            // The control may render late, may carry a label variation
+            // ("Agent *", "Assignee", ...), and may be a combobox button or a
+            // plain input — try all of them and always say what happened.
             async function fillModalAgent() {
               try {
                 const agentNm = getAgentName();
@@ -6320,24 +6323,117 @@
                   console.log('[BF Kairos] Agent name not set in Settings (or toggle off) — Agent left as "Unassigned".');
                   return false;
                 }
-                // The field may render with the other properties — short wait.
-                let agTr = null;
+                const AGENT_LABELS = ['Agent', 'Assignee', 'Assigned to', 'Assigned agent', 'Agent name'];
+                const labelRe = /^(agent|assignee|assigned to|assigned agent|agent name)(\s*[:*].*)?$/;
+                // Label scan the exact-name lookup can miss ("Agent *", "Assignee").
+                // Same walk-up rules as findKairosTriggerByLabel, scoped to the modal.
+                const findAgentBtn = () => {
+                  const scope = strictModalRoot() || document;
+                  for (const sel of ['span, label', 'div']) {
+                    for (const sp of Array.from(scope.querySelectorAll(sel))) {
+                      if (sp.closest('ul[role="listbox"], li[role="option"]')) continue;
+                      if (sp.closest('#bf-custom-ticket-buttons, #bf-continue-tree-btn, #bf-settings-panel, #bf-email-modal')) continue;
+                      const t = kairosNorm(sp.textContent).replace(/^[^a-z0-9]+/, '').trim();
+                      if (!t || t.length > 40) continue;
+                      if (!labelRe.test(t)) continue;
+                      let p = sp.parentElement;
+                      for (let d = 0; d < 5 && p && p !== document.body; d++) {
+                        if (scope !== document && !scope.contains(p)) break;
+                        const btn = p.querySelector(':scope .group\\/combobox button, :scope button');
+                        if (btn && getKairosTriggerText(btn) &&
+                            (sp.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING)) return btn;
+                        p = p.parentElement;
+                      }
+                    }
+                  }
+                  return null;
+                };
+                // Plain text input (non-combobox) agent field, if Kairos uses one.
+                const findAgentInput = () => {
+                  const scope = strictModalRoot();
+                  if (!scope) return null;
+                  for (const inp of Array.from(scope.querySelectorAll('input[type="text"], input:not([type])'))) {
+                    if (inp.closest('ul[role="listbox"], li[role="option"], div.absolute')) continue;
+                    if (inp.type === 'search') continue;
+                    let p = inp.parentElement, lab = '';
+                    for (let d = 0; d < 4 && p && p !== scope; d++) {
+                      const l = p.querySelector(':scope label, :scope span');
+                      if (l) { lab = kairosNorm(l.textContent).replace(/^[^a-z0-9]+/, '').trim(); if (lab) break; }
+                      p = p.parentElement;
+                    }
+                    if (lab && labelRe.test(lab)) return { inp, lab };
+                  }
+                  return null;
+                };
+                // Dump every modal field so a miss is diagnosable from one console line.
+                const dumpModalFields = () => {
+                  try {
+                    const scope = strictModalRoot();
+                    if (!scope) return '(no compose-form modal)';
+                    const seen = [];
+                    for (const b of Array.from(scope.querySelectorAll('button'))) {
+                      const txt = (getKairosTriggerText(b) || '').trim();
+                      if (!txt) continue;
+                      const rec = `${fieldLabelOf(b) || '?'}="${txt.slice(0, 24)}"`;
+                      if (!seen.includes(rec)) seen.push(rec);
+                    }
+                    for (const i of Array.from(scope.querySelectorAll('input'))) {
+                      if (i.closest('div.absolute, ul[role="listbox"]')) continue;
+                      const rec = `${fieldLabelOf(i) || '?'}=<input>`;
+                      if (!seen.includes(rec)) seen.push(rec);
+                    }
+                    return seen.join(' | ') || '(no labelled fields)';
+                  } catch (e) { return '(dump failed: ' + (e && e.message) + ')'; }
+                };
+                // The field may render with the other properties — wait it out.
+                let agTr = null, agFld = '';
                 const t0 = Date.now();
-                while (Date.now() - t0 < 1500) {
-                  agTr = findDropdownTrigger('Agent');
+                while (Date.now() - t0 < 4000) {
+                  for (const lb of AGENT_LABELS) {
+                    const cand = findDropdownTrigger(lb);
+                    if (cand && document.body.contains(cand) && !isTriggerDisabled(cand)) {
+                      agTr = cand;
+                      agFld = (labelRe.test(fieldLabelOf(cand) || '') ? fieldLabelOf(cand) : lb);
+                      break;
+                    }
+                  }
+                  if (!agTr) {
+                    const byScan = findAgentBtn();
+                    if (byScan && document.body.contains(byScan) && !isTriggerDisabled(byScan)) {
+                      agTr = byScan;
+                      const fl = fieldLabelOf(byScan);
+                      agFld = (fl && labelRe.test(fl)) ? fl : 'Agent';
+                    }
+                  }
                   if (agTr) break;
-                  await new Promise(r => setTimeout(r, 60));
+                  const agIn = findAgentInput();
+                  if (agIn && document.body.contains(agIn.inp) && !agIn.inp.disabled) {
+                    console.log('[BF Kairos] Setting modal Agent (input field):', agentNm);
+                    const setV = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+                    if (setV) setV.call(agIn.inp, agentNm); else agIn.inp.value = agentNm;
+                    agIn.inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    agIn.inp.dispatchEvent(new Event('change', { bubbles: true }));
+                    return true;
+                  }
+                  await new Promise(r => setTimeout(r, 80));
                 }
                 if (!agTr) {
-                  console.log('[BF Kairos] Agent trigger not found in modal.');
+                  console.log('[BF Kairos] Agent trigger not found in modal. Modal fields →', dumpModalFields());
                   return false;
                 }
-                if (isDropdownSelected(agTr, agentNm)) return true;
-                console.log('[BF Kairos] Setting modal Agent:', agentNm);
-                const ok = await assertDropdown('Agent', agentNm, 3000);
+                if (isDropdownSelected(agTr, agentNm)) {
+                  console.log('[BF Kairos] Agent already set:', agentNm);
+                  return true;
+                }
+                console.log('[BF Kairos] Setting modal Agent:', agentNm, '| field:', agFld || '?', '| trigger:', getKairosTriggerText(agTr));
+                const ok = await assertDropdown(agFld || 'Agent', agentNm, 3000);
+                console.log('[BF Kairos] Modal Agent result:', ok);
                 if (ok) await new Promise(r => setTimeout(r, 150));
                 return ok;
-              } catch (e) { return false; }
+              } catch (e) {
+                console.warn('[BF Kairos] fillModalAgent failed:', e);
+                return false;
+              }
             }
 
             // Fill Subject / Team / Type / cascade inside the open compose modal from Tree-menu params.

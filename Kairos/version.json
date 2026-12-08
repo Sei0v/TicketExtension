@@ -1,1 +1,1 @@
-{"notes": "v5.3.10: agent name now syncs extension-wide (Kairos and RMS share it) + explicit console line when the name is not set.", "updated": "2026-12-07", "version": "5.3.10"}
+{"notes": "v5.3.11: Agent field fill made robust (late render, label variations, input field) + one-line dump of all modal fields when it cannot be found.", "updated": "2026-12-08", "version": "5.3.11"}
