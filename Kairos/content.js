@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.11] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.12] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -3080,7 +3080,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.11';
+    const TOOL_VERSION = '5.3.12';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -6134,7 +6134,6 @@
                 await assertDropdown('Team', confTeam, 3000);
                 await new Promise(r => setTimeout(r, 150));
               }
-              await fillModalAgent();
               const orderNo = await resolveModalOrderNo();
               if (orderNo) {
                 await typeModalOrderNo(orderNo);
@@ -6194,7 +6193,6 @@
                 if (!teamOk) ok = false;
                 await new Promise(r => setTimeout(r, 150));
               }
-              await fillModalAgent();
               // Order number + subject "Request to call by CX - {order}".
               const orderNo = await resolveModalOrderNo();
               if (orderNo) {
@@ -6256,7 +6254,6 @@
                 if (!teamOk) ok = false;
                 await new Promise(r => setTimeout(r, 150));
               }
-              await fillModalAgent();
               // Order number + subject "Wallet Refund - {order}".
               const orderNo = await resolveModalOrderNo();
               if (orderNo) {

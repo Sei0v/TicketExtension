@@ -1,1 +1,1 @@
-{"notes": "v5.3.11: Agent field fill made robust (late render, label variations, input field) + one-line dump of all modal fields when it cannot be found.", "updated": "2026-12-08", "version": "5.3.11"}
+{"notes": "v5.3.12: no Agent fill in the Create Ticket / Req-to-call / Senior Ticket buttons (left untouched, no check at all).", "updated": "2026-12-08", "version": "5.3.12"}
