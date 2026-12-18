@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.12] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.13] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -571,6 +571,40 @@
       if (form && document.body.contains(form)) return form;
     } catch (e) {}
     return null;
+  };
+
+  // Order/properties panels render TWO "Phone Number" rows: the customer's
+  // (Customer Info) and the delivery agent's (Delivery Info / DA / rider).
+  // The DA's number must never travel as the CST phone. Walks up from an
+  // element to the nearest card that names itself and returns
+  // 'customer' | 'delivery' | '' (unknown).
+  const cardKindOf = (el) => {
+    try {
+      let p = el;
+      for (let d = 0; d < 9 && p && p !== document.body; d++, p = p.parentElement) {
+        const t = (p.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!t) continue;
+        if (t.length > 700) break; // panel level — too big to be one card
+        if (/\bda name\b|\bda status\b|\bda pays\b|\bda amount\b|delivery info|delivery agent|track delivery|rms zone/i.test(t)) return 'delivery';
+        if (/customer info|payment info/i.test(t)) return 'customer';
+      }
+    } catch (e) {}
+    return '';
+  };
+  const isDeliveryAgentBlock = (el) => cardKindOf(el) === 'delivery';
+
+  // Egyptian mobile written either +2011... / 2011... or locally as 01141741739.
+  // NO \b around the local form: the value is glued to its label in textContent
+  // ("Phone Number01141741739") where a word boundary does not exist.
+  const CST_PHONE_SRC = '\\+?201[0125]\\d{8}|01[0125]\\d{8}';
+  // Rejects a number that is only a slice of a longer digit run (order ids...).
+  const phoneBoundaryOk = (txt, idx, len) => {
+    try {
+      const a = txt[idx - 1], b = txt[idx + len];
+      if (a && /\d/.test(a)) return false;
+      if (b && /\d/.test(b)) return false;
+      return true;
+    } catch (e) { return true; }
   };
 
   // Resolution cache for label→trigger lookups. findKairosTriggerByLabel scans
@@ -3080,7 +3114,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.12';
+    const TOOL_VERSION = '5.3.13';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -3779,7 +3813,8 @@
       let phoneLive = '';
       try {
         const tels = Array.from(document.querySelectorAll('a[href^="tel:"]'))
-          .filter(el => !el.closest('#bf-custom-ticket-buttons, #bf-continue-tree-btn, #bf-settings-panel, [data-testid="compose-form"], #bf-email-modal'));
+          .filter(el => !el.closest('#bf-custom-ticket-buttons, #bf-continue-tree-btn, #bf-settings-panel, [data-testid="compose-form"], #bf-email-modal') &&
+            !isDeliveryAgentBlock(el));
         const tel = tels[0];
         phoneLive = tel ? ((tel.getAttribute('href') || '').replace(/^tel:/i, '').trim() || (tel.textContent || '').trim()) : '';
       } catch (e) {}
@@ -3980,7 +4015,7 @@
           // -0. Phone-anchored: the name sits next to the customer phone in the contact
           // card — works even when the email is "Not Available" (no mailto link).
           const phoneAnchoredName = () => {
-            const tels = Array.from(document.querySelectorAll('a[href^="tel:"]')).filter(a => !a.closest(ourUI));
+            const tels = Array.from(document.querySelectorAll('a[href^="tel:"]')).filter(a => !a.closest(ourUI) && !isDeliveryAgentBlock(a));
             for (const tl of tels.slice(0, 3)) {
               let p = tl.parentElement;
               for (let d = 0; d < 7 && p && p !== document.body; d++) {
@@ -4007,7 +4042,7 @@
           // outside the card is ever guessed — a stray name elsewhere ("دينا") can't leak in.
           const locateCard = () => {
             const links = Array.from(document.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]'))
-              .filter(a => !a.closest(ourUI) && !isInsideConversation(a));
+              .filter(a => !a.closest(ourUI) && !isInsideConversation(a) && !isDeliveryAgentBlock(a));
             for (const ln of links.slice(0, 5)) {
               let p = ln.parentElement;
               for (let d = 0; d < 8 && p && p !== document.body; d++) {
@@ -4906,9 +4941,35 @@
             }
           };
 
-          // Helper to find phone number in DOM
+          // Helper to find phone number in DOM.
+          // The order/properties panel holds TWO "Phone Number" rows (Customer
+          // Info vs Delivery Info/DA) — only the customer's number counts.
           const findPhone = () => {
-            const tel = document.querySelector('a[href^="tel:"]');
+            // 1) Positive: the customer's own row ("Customer Info → Phone Number").
+            try {
+              const custLabels = Array.from(document.querySelectorAll('span, div, p, dt'))
+                .filter(el => el.children.length <= 1 && (el.textContent || '').trim().toLowerCase() === 'phone number');
+              for (const lab of custLabels) {
+                if (cardKindOf(lab) !== 'customer') continue;
+                let row = lab.parentElement;
+                for (let d = 0; d < 4 && row; d++) {
+                  const t = (row.textContent || '').replace(/\s+/g, ' ').trim();
+                  if (t.length > 600) break; // past the card — could hold the DA too
+                  const m = t.match(new RegExp(CST_PHONE_SRC));
+                  if (m && phoneBoundaryOk(t, m.index, m[0].length)) {
+                    const before = t.slice(0, m.index);
+                    const lastDel = Math.max(before.lastIndexOf('Delivery Info'), before.lastIndexOf('DA Name'), before.lastIndexOf('DA Status'));
+                    if (lastDel < 0) return m[0];
+                    break; // walked above the card into a mixed container
+                  }
+                  row = row.parentElement;
+                }
+              }
+            } catch (e) {}
+            // 2) tel: links — skip the delivery agent's card entirely.
+            const tels = Array.from(document.querySelectorAll('a[href^="tel:"]'))
+              .filter(a => !isDeliveryAgentBlock(a));
+            const tel = tels[0];
             if (tel) {
               const hrefRaw = (tel.getAttribute('href') || '').replace(/^tel:/i, '').trim();
               if (hrefRaw) return hrefRaw;
@@ -4918,6 +4979,7 @@
             // Check span titles or sidepanel spans
             const phoneEls = document.querySelectorAll('[data-testid*="sidepanel"] span, aside span, [data-testid*="contact"] span, a[href*="tel"] span');
             for (const el of phoneEls) {
+              if (isDeliveryAgentBlock(el)) continue;
               const title = (el.getAttribute('title') || '').trim();
               if (title && (/^\+?201[0125]\d{8}$/.test(title.replace(/[\s\-()]/g, '')) || /^01[0125]\d{8}$/.test(title.replace(/[\s\-()]/g, '')))) {
                 return title;
@@ -4932,6 +4994,7 @@
             if (contactPanel) {
               const allSpans = Array.from(contactPanel.querySelectorAll('span, div, p'));
               for (const el of allSpans) {
+                if (isDeliveryAgentBlock(el)) continue;
                 const t = (el.textContent || '').trim();
                 const clean = t.replace(/[\s\-()]/g, '');
                 if (/^\+?201[0125]\d{8}$/.test(clean) || /^01[0125]\d{8}$/.test(clean)) {
@@ -5005,7 +5068,8 @@
               let agentSelf = '';
               try { agentSelf = getAgentName().toLowerCase(); } catch (e) {}
               const tels = Array.from(document.querySelectorAll('a[href^="tel:"]'))
-                .filter(a => !a.closest('#bf-custom-ticket-buttons, #bf-email-modal, [data-testid="compose-form"]'));
+                .filter(a => !a.closest('#bf-custom-ticket-buttons, #bf-email-modal, [data-testid="compose-form"]') &&
+                  !isDeliveryAgentBlock(a));
               for (const tl of tels.slice(0, 3)) {
                 let p = tl.parentElement;
                 for (let d = 0; d < 7 && p && p !== document.body; d++) {
@@ -6942,7 +7006,7 @@
     function scanCustomerPhoneFromDom() {
       // 1. Direct tel: links on Freshdesk (outside agent assignee cards and conversation)
       const telLinks = Array.from(document.querySelectorAll('a[href^="tel:"]'))
-        .filter(el => !isInsideAgent(el) && !isInsideConversation(el));
+        .filter(el => !isInsideAgent(el) && !isInsideConversation(el) && !isDeliveryAgentBlock(el));
       for (const a of telLinks) {
         const raw = (a.getAttribute('href') || '').replace(/^tel:/i, '').trim();
         const p = formatPhoneForKairos(raw);
@@ -7045,7 +7109,8 @@
       const findPagePhone = () => {
         try {
           const tels = Array.from(document.querySelectorAll('a[href^="tel:"]'))
-            .filter(el => !el.closest('#bf-custom-ticket-buttons, #bf-continue-tree-btn, #bf-settings-panel, [data-testid="compose-form"]'));
+            .filter(el => !el.closest('#bf-custom-ticket-buttons, #bf-continue-tree-btn, #bf-settings-panel, [data-testid="compose-form"]') &&
+              !isDeliveryAgentBlock(el));
           for (const a of tels) {
             const raw = (a.getAttribute('href') || '').replace(/^tel:/i, '').trim() || (a.textContent || '').trim();
             const p = formatPhoneForKairos(raw);
@@ -13279,17 +13344,39 @@ Have a good day.`
       }
       if (om) orderNumber = om[1];
       // Phone: label-anchored via textContent (cheap), full-page scan last resort.
+      // The page shows TWO "Phone Number" rows — Customer Info (the CST) and
+      // Delivery Info (the DA/rider). Only the customer's row may travel to
+      // Kairos, and it may be written 011... as well as +2011....
+      const PHONE_SRC = '(' + CST_PHONE_SRC + ')';
       const spans = document.querySelectorAll('span');
+      let custPhone = '', otherPhone = '';
       for (const s of spans) {
         if ((s.textContent || '').trim() !== 'Phone Number') continue;
         const scope = (s.closest('div') && s.closest('div').parentElement) || s.parentElement;
-        const pm = ((scope && scope.textContent) || '').match(/(\+?201[0125]\d{8})/);
-        if (pm) { phone = pm[1]; break; }
+        const scopeTxt = ((scope && scope.textContent) || '').replace(/\s+/g, ' ');
+        const pm = scopeTxt.match(new RegExp(PHONE_SRC));
+        if (!pm || !phoneBoundaryOk(scopeTxt, pm.index, pm[0].length)) continue;
+        const kind = cardKindOf(s);
+        if (kind === 'customer') { custPhone = pm[1]; break; }
+        if (kind === 'delivery') continue; // DA number — never the CST's
+        if (!otherPhone) otherPhone = pm[1];
       }
+      phone = custPhone || otherPhone;
       if (!phone) {
         const bt2 = (document.body && document.body.innerText) || '';
-        const pm2 = bt2.match(/(\+?201[0125]\d{8})/);
-        if (pm2) phone = pm2[1];
+        const re2 = new RegExp(PHONE_SRC, 'g');
+        let m2;
+        while ((m2 = re2.exec(bt2))) {
+          if (!phoneBoundaryOk(bt2, m2.index, m2[0].length)) continue;
+          // A number sitting under a Delivery Info / DA heading is the rider's.
+          const before = bt2.slice(Math.max(0, m2.index - 300), m2.index);
+          const lastCust = before.lastIndexOf('Customer Info');
+          const lastDel = Math.max(before.lastIndexOf('Delivery Info'), before.lastIndexOf('DA Name'),
+            before.lastIndexOf('DA Status'), before.lastIndexOf('Track Delivery Agent'));
+          if (lastDel > lastCust) continue;
+          phone = m2[1];
+          break;
+        }
       }
       // Restaurant name (Restaurant Info card: label "Restaurant Name" → the
       // value span next to it, e.g. "Prego"). Used for the Restaurant Support

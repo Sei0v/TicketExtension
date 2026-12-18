@@ -1,1 +1,1 @@
-{"notes": "v5.3.12: no Agent fill in the Create Ticket / Req-to-call / Senior Ticket buttons (left untouched, no check at all).", "updated": "2026-12-08", "version": "5.3.12"}
+{"notes": "v5.3.13: never use the Delivery Agent (DA) phone as the CST number — Customer Info row is preferred everywhere (RMS extraction, Kairos DOM scan, tel: links).", "updated": "2026-12-18", "version": "5.3.13"}
