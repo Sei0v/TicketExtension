@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.15] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.16] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -3138,7 +3138,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.15';
+    const TOOL_VERSION = '5.3.16';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -10325,6 +10325,7 @@ Have a good day.`
             children: [
               { label: 'Unreachable Customer' },
               { label: 'Out of zone address' },
+              { label: 'Incorrect / Unclear Customer Address' },
               { label: 'Restaurant delay while dispatch' },
               { label: 'Order package messy' },
               { label: 'Customer Refuse To Receive' },
