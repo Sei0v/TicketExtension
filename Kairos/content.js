@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.14] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.15] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -36,7 +36,7 @@
   // Keys are normalized tree-item labels (lowercase, dashes unified).
   const normalizeTreeKey = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[–—]/g, '-').replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
   const REST_TEMPLATES = (() => {
-    const first = 'the rest contacted us through XXXX and I followed up again on the same num';
+    const first = 'Rest called via XXX';
     const mk = (line) => first + '\n' + line;
     return {
       'da is late for pick-up': mk('the rest Called and informed me that The order has been ready for a while, but no one has come to pick it up yet'),
@@ -48,7 +48,7 @@
       'da rude behavior': mk("The rest called to complain about the DA's inappropriate behavior toward the branch staff"),
       'da misuse of food': mk('The Rest called and informed me that the DA mishandled the order after picking it up, and the branch is not responsible for any damage to the order'),
       'da refused to receive order': mk('The Rest called and informed me that the DA refused to receive the order. They also stated that they are not responsible for any delay in delivering the order or any loss of quality and want me to check the DA'),
-      'unavailable menu item - stock issue': 'RST called us, informed the XX is OOS, confirmed with CST will receive',
+      'unavailable menu item - stock issue': 'Rest called via XXX, informed the XX is OOS, confirmed with CST will receive',
       // New Restaurant Support options (Dec 2026)
       'order / item clarification with customer': mk('The Rest called and wants to clarify the order / item details with the customer'),
       'cancellation reason / cost inquiry': mk('The Rest called to ask about the cancellation reason / cost inquiry for this order'),
@@ -3138,7 +3138,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.14';
+    const TOOL_VERSION = '5.3.15';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
