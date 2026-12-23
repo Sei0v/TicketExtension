@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.16] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.17] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -3138,7 +3138,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.16';
+    const TOOL_VERSION = '5.3.17';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -10492,7 +10492,7 @@ Have a good day.`
       menu.style.userSelect = 'none';
       menu.style.display = 'none';
       menu.style.minWidth = isRoot ? '160px' : '230px';
-      menu.style.maxWidth = isRoot ? '200px' : '270px';
+      menu.style.maxWidth = isRoot ? '200px' : '420px';
 
       // Clean single-column vertical list with scrollbar for submenus
       if (!isRoot) {
@@ -10551,8 +10551,13 @@ Have a good day.`
         textSpan.textContent = item.label;
         textSpan.style.fontWeight = '500';
         textSpan.style.fontSize = '12px';
-        textSpan.style.overflow = 'hidden';
-        textSpan.style.textOverflow = 'ellipsis';
+        // Long labels wrap instead of being cut with "..." (fully readable).
+        textSpan.style.whiteSpace = 'normal';
+        textSpan.style.lineHeight = '1.35';
+        textSpan.style.overflow = 'visible';
+        textSpan.style.textOverflow = 'clip';
+        textSpan.style.wordBreak = 'break-word';
+        textSpan.style.minWidth = '0';
         itemEl.appendChild(textSpan);
 
         if (item.children && item.children.length > 0) {
@@ -11513,7 +11518,7 @@ Have a good day.`
       menu.style.userSelect = 'none';
       menu.style.display = 'none';
       menu.style.minWidth = isRoot ? '160px' : '230px';
-      menu.style.maxWidth = isRoot ? '200px' : '270px';
+      menu.style.maxWidth = isRoot ? '200px' : '420px';
 
       if (!isRoot) {
         menu.style.position = 'fixed';
@@ -11559,8 +11564,12 @@ Have a good day.`
 
         const labelSpan = document.createElement('span');
         labelSpan.textContent = item.label;
-        labelSpan.style.overflow = 'hidden';
-        labelSpan.style.textOverflow = 'ellipsis';
+        labelSpan.style.whiteSpace = 'normal';
+        labelSpan.style.lineHeight = '1.35';
+        labelSpan.style.overflow = 'visible';
+        labelSpan.style.textOverflow = 'clip';
+        labelSpan.style.wordBreak = 'break-word';
+        labelSpan.style.minWidth = '0';
         labelSpan.style.paddingRight = '6px';
         itemEl.appendChild(labelSpan);
 
@@ -12286,8 +12295,8 @@ Have a good day.`
       menu.style.fontSize = '12px';
       menu.style.userSelect = 'none';
       menu.style.display = 'none';
-      menu.style.minWidth = isRoot ? '140px' : '170px';
-      menu.style.maxWidth = isRoot ? '190px' : '250px';
+      menu.style.minWidth = isRoot ? '140px' : '190px';
+      menu.style.maxWidth = isRoot ? '190px' : '360px';
 
       if (!isRoot) {
         menu.style.position = 'fixed';
@@ -12350,8 +12359,11 @@ Have a good day.`
         textSpan.textContent = item.label;
         textSpan.style.fontWeight = item.highlight ? '600' : '500';
         textSpan.style.fontSize = '12px';
-        textSpan.style.overflow = 'hidden';
-        textSpan.style.textOverflow = 'ellipsis';
+        textSpan.style.whiteSpace = 'normal';
+        textSpan.style.lineHeight = '1.35';
+        textSpan.style.textOverflow = 'clip';
+        textSpan.style.wordBreak = 'break-word';
+        textSpan.style.minWidth = '0';
         itemEl.appendChild(textSpan);
 
         if (item.disabled) {
