@@ -20,7 +20,7 @@
   if (!isBreadfastAdmin && !isFoodRms && !isKairos && !isSwitcherPage && !isSmsDashboard) {
     return;
   }
-  console.log('[Kairos Tool v5.3.13] Script active on host:', window.location.host);
+  console.log('[Kairos Tool v5.3.14] Script active on host:', window.location.host);
 
   // The agent's exact name (Settings → General toggle + field, or the Email
   // modal). When the Settings toggle is off the tool never uses it — the
@@ -34,7 +34,7 @@
 
   // Per-item description templates for the Restaurant Support tree (RMS handoff).
   // Keys are normalized tree-item labels (lowercase, dashes unified).
-  const normalizeTreeKey = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[–—]/g, '-');
+  const normalizeTreeKey = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[–—]/g, '-').replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
   const REST_TEMPLATES = (() => {
     const first = 'the rest contacted us through XXXX and I followed up again on the same num';
     const mk = (line) => first + '\n' + line;
@@ -48,7 +48,31 @@
       'da rude behavior': mk("The rest called to complain about the DA's inappropriate behavior toward the branch staff"),
       'da misuse of food': mk('The Rest called and informed me that the DA mishandled the order after picking it up, and the branch is not responsible for any damage to the order'),
       'da refused to receive order': mk('The Rest called and informed me that the DA refused to receive the order. They also stated that they are not responsible for any delay in delivering the order or any loss of quality and want me to check the DA'),
-      'unavailable menu item - stock issue': 'RST called us, informed the XX is OOS, confirmed with CST will receive'
+      'unavailable menu item - stock issue': 'RST called us, informed the XX is OOS, confirmed with CST will receive',
+      // New Restaurant Support options (Dec 2026)
+      'order / item clarification with customer': mk('The Rest called and wants to clarify the order / item details with the customer'),
+      'cancellation reason / cost inquiry': mk('The Rest called to ask about the cancellation reason / cost inquiry for this order'),
+      'high-value order confirmation': mk('The Rest called to confirm the high-value order with the customer'),
+      'restaurant cannot prepare order / last order': mk('The Rest called and informed me that they cannot prepare the order (last order) and need to cancel it'),
+      "customer note can't be applied": mk("The Rest called and informed me that the customer note can't be applied to this order"),
+      'dbr address unclear / incomplete': mk("The DBR called and informed me that the customer's address is unclear / incomplete"),
+      'dbr customer unreachable': mk('The DBR called and informed me that the customer is unreachable'),
+      'dbr out of zone (ooz)': mk("The DBR called and informed me that the customer's location is out of zone (OOZ)"),
+      'restaurant cannot prepare order / branch closed': mk('The Rest called and informed me that the branch is closed and they cannot prepare the order'),
+      'dbr cannot prepare order / no delivery available': mk('The DBR called and informed me that they cannot prepare the order / no delivery is available'),
+      'customer want to cancel': mk('The Customer called and requested to cancel the order'),
+      'customer want to edit request': mk('The Customer called and requested to edit the order'),
+      'da unreachable / other da issues': mk('The Rest called and informed me that the DA is unreachable / other DA issues'),
+      'dbr customer denies order / fake / abuse': mk('The DBR called and informed me that the customer denied the order / fake / abuse'),
+      'dbr order status inquiry "if delivered or not"': mk('The DBR called to ask about the order status "If delivered or not"'),
+      'dbr customer info': mk('The DBR called and asked for the customer info'),
+      'order needs to be cancelled not on branch system': mk("The Rest called and informed me that the order needs to be cancelled as it's not on the branch system"),
+      'order needs to be cancelled wrong branch': mk('The Rest called and informed me that the order needs to be cancelled, it was sent to the wrong branch'),
+      'request return da for missing item': mk('The Rest called and requested the DA to return for a missing item'),
+      'request return da for wrong item': mk('The Rest called and requested the DA to return for a wrong item'),
+      "da didn't arrive / picked up status": mk("The Rest called and informed me that the DA didn't arrive / picked up status"),
+      'cash mismatch': mk('The Rest called and informed me that there is a cash mismatch with the DA'),
+      'cancelled order still with da': mk('The Rest called and informed me that the cancelled order is still with the DA')
     };
   })();
 
@@ -3114,7 +3138,7 @@
 
     // Version pill: shows current version, checks GitHub for updates.
     // Blue "Update" pill + toast when a newer version.json is published.
-    const TOOL_VERSION = '5.3.13';
+    const TOOL_VERSION = '5.3.14';
     const REPO_VERSION_URL = 'https://raw.githubusercontent.com/Sei0v/TicketExtension/main/Kairos/version.json';
     const DOWNLOAD_ZIP_URL = 'https://github.com/Sei0v/TicketExtension/archive/refs/heads/main.zip';
     let latestKnownVersion = '';
@@ -10328,6 +10352,30 @@ Have a good day.`
               { label: 'DA misuse of food' },
               { label: 'Pricing Issue or Description or Photo' },
               { label: 'Rider Picked Up wrong Order' },
+              // New Restaurant Support options (Dec 2026, from Kairos)
+              { label: 'Order / Item Clarification with Customer' },
+              { label: 'Cancellation Reason / Cost Inquiry' },
+              { label: 'High-Value Order Confirmation' },
+              { label: 'Restaurant Cannot Prepare Order / Last Order' },
+              { label: 'Customer Note Can\'t Be Applied' },
+              { label: 'DBR Address Unclear / Incomplete' },
+              { label: 'DBR Customer Unreachable' },
+              { label: 'DBR Out of Zone (OOZ)' },
+              { label: 'Restaurant Cannot Prepare Order / Branch Closed' },
+              { label: 'DBR Cannot Prepare Order / No Delivery Available' },
+              { label: 'Customer Want to Cancel' },
+              { label: 'Customer want to Edit Request' },
+              { label: 'DA Unreachable / Other DA Issues' },
+              { label: 'DBR Customer Denies Order / Fake / Abuse' },
+              { label: 'DBR Order Status Inquiry "If delivered or not"' },
+              { label: 'DBR Customer Info' },
+              { label: 'Order needs to be cancelled Not on Branch System' },
+              { label: 'Order needs to be cancelled Wrong Branch' },
+              { label: 'Request return DA for missing item' },
+              { label: 'Request return DA for Wrong item' },
+              { label: 'DA Didn\'t Arrive / Picked up Status' },
+              { label: 'Cash Mismatch' },
+              { label: 'Cancelled order still with DA' },
               { label: 'Other' }
             ]
           },

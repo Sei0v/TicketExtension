@@ -1,1 +1,1 @@
-{"notes": "v5.3.13: never use the Delivery Agent (DA) phone as the CST number — Customer Info row is preferred everywhere (RMS extraction, Kairos DOM scan, tel: links).", "updated": "2026-12-18", "version": "5.3.13"}
+{"notes": "v5.3.14: new Restaurant Support options added to the tree menu + per-item description templates for each (curly quotes normalized).", "updated": "2026-12-23", "version": "5.3.14"}
